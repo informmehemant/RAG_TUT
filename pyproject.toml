@@ -9,6 +9,7 @@ dependencies = [
     "dotenv>=0.9.9",
     "langchain-community>=0.4.1",
     "langchain-google-genai>=4.2.1",
+    "pypdf>=6.9.2",
     "python-dotenv>=1.2.2",
 ]
 
