@@ -24,7 +24,7 @@ class SecurityRAGEngine:
 
         # Initialize Models (Flash-Lite is the cheapest for testing)
         self.llm = ChatGoogleGenerativeAI(model=model_name, temperature=0)
-        self.embeddings = GoogleGenerativeAIEmbeddings(model="text-embedding-004")
+        self.embeddings = GoogleGenerativeAIEmbeddings(model="gemini-embedding-001")
         self.vectorstore = None
         
         logger.info(f"Initialized RAG Engine with {model_name}")
