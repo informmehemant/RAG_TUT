@@ -68,3 +68,52 @@ Here are the critical "gotchas" encountered during the development of this engin
 ### 6. Binary Parsing Requirements
 *   **Pitfall**: `ImportError: pypdf not found` despite having LangChain installed.
 *   **Resolution**: You must manually run **`uv add pypdf`**. The PDF loader package (`PyPDFLoader`) requires this specific library to parse PDF binaries.
+
+---
+
+## DAY 3: Invoice PDF RAG Construct & Structured Information Extraction
+
+On Day 3, we transitioned from general conversational RAG (Security Document Q&A) to **Strict, Structured Information Extraction** from multi-page Invoice PDFs. 
+
+### Modular Architecture Created:
+```
+invoice_rag/
+├── __init__.py
+├── models.py        # Strict Pydantic extraction schemas
+├── extractor.py     # PDF parsing & optimized invoice text splitting
+└── vectorstore.py   # Persistent ChromaDB setup & metadata-isolated retrieval
+```
+
+### Key Engineering Findings & Learnings:
+
+#### 1. Structured Output Modeling (`models.py`)
+*   **The Concept**: Generative models are naturally loose with formatting. To use LLMs in standard business workflows, we must force them to return strict, typed schemas.
+*   **Implementation**: We designed nested `BaseModel` structures using Pydantic:
+    ```python
+    class LineItem(BaseModel):
+        description: Optional[str] = Field(None, description="what the Item/service is")
+        quantity: float = Field(description="How many units")
+        unit_price: float = Field(description="price per unit")
+        total: float = Field(description="Total Price = quantity * unit_price")
+    ```
+*   **Key Insight**: Providing detailed `Field(description="...")` properties is crucial. LangChain automatically extracts these descriptions and maps them directly into the LLM system instructions, maximizing extraction accuracy.
+*   **Default Values Rule**: For strictly required fields (like `total_amount`), we must never assign a `None` default to avoid Pydantic v2 runtime validation failures.
+
+#### 2. Tuning Chunk Size for Invoices (`extractor.py`)
+*   **The Concept**: Traditional document chunks are large (e.g., 1000–2000 characters). For invoices, this is too coarse because multiple independent numbers (e.g., vendor registration details and line items) blend together.
+*   **Implementation**: We configured our "Smart Scissors" splitter to:
+    *   `chunk_size = 600`
+    *   `chunk_overlap = 50`
+*   **Key Insight**: Small chunks keep dense tables and individual items tightly focused. A 50-character overlap acts as a safety margin, preventing critical labels (e.g., "Balance Due:") from getting severed from their values (e.g., "$1,500.00") across chunk boundaries.
+
+#### 3. Strict Context Isolation via Metadata Filtering (`vectorstore.py`)
+*   **The Concept (Database Cross-Pollination)**: If multiple invoices are ingested into the database, asking the vector store for "total amount due" would fetch matching documents from various unrelated files.
+*   **Implementation**: 
+    1. During ingestion, we overrode the document's `"source"` metadata to store just the local file's basename (e.g., `invoice_123.pdf`) rather than the full absolute system path.
+    2. We built a retriever that supports a dynamic file filter:
+    ```python
+    if source_file:
+        search_kwargs["filter"] = {"source": source_file}
+    ```
+*   **Key Insight**: This isolates search queries to a single document space, guaranteeing that the LLM extracts numbers *only* from the specific file we are processing. It completely eliminates cross-document mixing!
+
